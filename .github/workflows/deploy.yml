@@ -4,83 +4,63 @@ on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# FEATURE 1: Deployment Concurrency
 concurrency:
   group: node2-production
   cancel-in-progress: false
 
 jobs:
-
   build-and-deploy:
-
     runs-on: ubuntu-latest
 
     steps:
-
-      # STEP 1: Checkout Code
-
+      # 1. Checkout Source Code
       - name: Checkout Code
         uses: actions/checkout@v4
 
-
-      # STEP 2: Setup Node.js
-
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-
-      # STEP 3: Install Dependencies
-
+      # 3. Install Dependencies
       - name: Install Dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-
-      # STEP 4: Unit Testing
-
+      # 4. Unit Testing
       - name: Run Unit Tests
         run: npm run test:ci
 
-
-      # STEP 5: ESLint
-
+      # 5. ESLint Code Quality
       - name: Run ESLint
         run: npm run lint
 
-
-      # STEP 6: Get Application Version
-
+      # 6. Get Application Version
       - name: Get Docker Image Version
         id: version
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
-
-          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_OUTPUT
-
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "Application Version: $APP_VERSION"
 
-
-      # STEP 7: Build Docker Image
-
+      # 7. Docker Build
       - name: Build Docker Image
         run: |
+          IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/node-2"
+
           docker build \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/node-2:latest \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/node-2:${{ steps.version.outputs.APP_VERSION }} \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/node-2:${{ github.sha }} \
+            -t "$IMAGE:latest" \
+            -t "$IMAGE:${{ steps.version.outputs.APP_VERSION }}" \
+            -t "$IMAGE:${{ github.sha }}" \
             .
 
-
-      # STEP 8: Trivy Docker Image Security Scan
-
+      # 8. Trivy Security Scan
       - name: Trivy Security Scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -91,9 +71,7 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
 
-
-      # STEP 9: Save Trivy Scan Report
-
+      # 9. Generate Security Report
       - name: Generate Trivy Report
         if: always()
         uses: aquasecurity/trivy-action@v0.36.0
@@ -103,113 +81,9 @@ jobs:
           output: trivy-report.json
           exit-code: '0'
 
-
+      # 10. Upload Security Report
       - name: Upload Trivy Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: trivy-security-report
-          path: trivy-report.json
-          retention-days: 30
-
-
-      # STEP 10: Docker Hub Login
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-
-      # STEP 11: Push Docker Images
-
-      - name: Push Docker Images
-        run: |
-
-          IMAGE=${{ secrets.DOCKERHUB_USERNAME }}/node-2
-
-          docker push $IMAGE:latest
-
-          docker push $IMAGE:${{ steps.version.outputs.APP_VERSION }}
-
-          docker push $IMAGE:${{ github.sha }}
-
-
-      # STEP 12: Deploy to AWS EC2
-
-      - name: Deploy to AWS EC2
-        uses: appleboy/ssh-action@v1.2.0
-
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-
-          script: |
-
-            set -e
-
-            echo "Starting Enterprise Docker Deployment"
-
-            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/node-2:${{ github.sha }}"
-
-            # Pull Docker Image
-
-            sudo docker pull "$IMAGE"
-
-            # Stop Existing Container
-
-            sudo docker stop node-2 || true
-
-            sudo docker rm node-2 || true
-
-            # Run New Container
-
-            sudo docker run -d \
-              --name node-2 \
-              --restart always \
-              -p 80:3000 \
-              "$IMAGE"
-
-            # Wait for Docker Health Check
-
-            echo "Waiting for Application Health..."
-
-            for i in $(seq 1 18); do
-
-              STATUS=$(sudo docker inspect \
-                --format='{{.State.Health.Status}}' node-2)
-
-              echo "Docker Health Status: $STATUS"
-
-              if [ "$STATUS" = "healthy" ]; then
-                echo "Application is Healthy!"
-                break
-              fi
-
-              if [ "$STATUS" = "unhealthy" ]; then
-                echo "Application Health Check Failed"
-                sudo docker logs node-2
-                exit 1
-              fi
-
-              if [ "$i" -eq 18 ]; then
-                echo "Health Check Timeout"
-                sudo docker logs node-2
-                exit 1
-              fi
-
-              sleep 5
-
-            done
-
-            # Show Container Health
-
-            sudo docker ps
-
-            # Remove Unused Images
-
-            sudo docker image prune -f
-
-            echo "Enterprise Deployment Successful"
+          name: tr
