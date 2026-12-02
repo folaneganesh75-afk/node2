@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+npm-debug.log
+
+# Git
+.git/
+.gitignore
+
+# GitHub Actions
+.github/
+
+# Testing
+tests/
+coverage/
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Logs
+*.log
+logs/
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Documentation
+README.md
+
+# Temporary files
+tmp/
+temp/
+*.tmp
