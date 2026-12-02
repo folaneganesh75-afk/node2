@@ -1,16 +1,30 @@
 {
   "name": "node2",
   "version": "1.0.0",
+  "description": "Enterprise Node.js Docker CI/CD Application",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "jest --coverage --runInBand",
+    "test:ci": "jest --coverage --ci --runInBand",
+    "lint": "eslint . --max-warnings=0"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "nodejs",
+    "docker",
+    "aws",
+    "cicd",
+    "devops"
+  ],
+  "author": "Ganesh Folane",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.1",
+    "globals": "^16.5.0",
+    "jest": "^30.2.0",
+    "supertest": "^7.1.4"
   }
 }
