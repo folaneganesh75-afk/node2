@@ -15,11 +15,18 @@ COPY app.js ./
 COPY index.js ./
 COPY index.html ./
 
-# Set environment
+# Production environment
 ENV NODE_ENV=production
 
 # Application port
 EXPOSE 3000
+
+# Docker Health Check
+HEALTHCHECK --interval=30s \
+            --timeout=5s \
+            --start-period=15s \
+            --retries=3 \
+ CMD node -e "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 # Start application
 CMD ["npm", "start"]
