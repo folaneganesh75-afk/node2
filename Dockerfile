@@ -1,4 +1,3 @@
-```dockerfile
 FROM node:22-alpine
 
 WORKDIR /app
@@ -13,8 +12,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 # Remove npm from Runtime Image
-RUN rm -rf /usr/local/lib/node_modules/npm \
-    /usr/local/bin/npm \
+RUN rm -rf /usr/local/lib/node_modules/npm 
+    /usr/local/bin/npm 
     /usr/local/bin/npx
 
 # Copy Application Files
@@ -34,4 +33,3 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD node 
 
 # Start Node.js Application
 CMD ["node", "index.js"]
-```
