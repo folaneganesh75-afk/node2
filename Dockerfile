@@ -12,9 +12,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 # Remove npm from Runtime Image
-RUN rm -rf /usr/local/lib/node_modules/npm 
-    /usr/local/bin/npm 
-    /usr/local/bin/npx
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Copy Application Files
 COPY app.js ./
