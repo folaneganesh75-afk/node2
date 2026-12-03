@@ -2,29 +2,25 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-# Update Alpine packages
+# Update Alpine Security Packages
 RUN apk update && apk upgrade --no-cache
 
-# Update npm
-RUN npm install -g npm@latest
-
-# Copy dependency files
+# Copy Dependency Files
 COPY package.json package-lock.json ./
 
-# Install production dependencies
+# Install Production Dependencies
 RUN npm ci --omit=dev --no-audit --no-fund
 
-# Copy application files
+# Copy Application Files
 COPY app.js ./
 COPY index.js ./
 COPY index.html ./
 
-# Production Environment
+# Environment Variables
 ENV NODE_ENV=production
-
 ENV PORT=3000
 
-# Application Port
+# Expose Application Port
 EXPOSE 3000
 
 # Docker Health Check
@@ -34,5 +30,5 @@ HEALTHCHECK --interval=30s
             --retries=3 
  CMD node -e "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-# Start Application
-CMD ["npm", "start"]
+# Start Node.js Application
+CMD ["node", "index.js"]
