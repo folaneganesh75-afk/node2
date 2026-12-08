@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: nodejs-production
+
+  labels:
+    app: nodejs
+    environment: production
+    managed-by: github-actions
