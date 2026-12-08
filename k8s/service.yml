@@ -1,19 +1,12 @@
 apiVersion: v1
 kind: Service
-
 metadata:
   name: nodejs-service
   namespace: nodejs-production
-
-  labels:
-    app: nodejs
-
 spec:
   type: LoadBalancer
-
   selector:
     app: nodejs
-
   ports:
     - name: http
       protocol: TCP

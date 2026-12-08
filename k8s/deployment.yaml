@@ -1,12 +1,8 @@
 apiVersion: apps/v1
 kind: Deployment
-
 metadata:
   name: nodejs-deployment
   namespace: nodejs-production
-  labels:
-    app: nodejs
-
 spec:
   replicas: 2
 
@@ -32,23 +28,13 @@ spec:
           imagePullPolicy: Always
 
           ports:
-            - name: http
-              containerPort: 3000
+            - containerPort: 3000
 
           env:
             - name: NODE_ENV
-              value: "production"
-
+              value: production
             - name: PORT
               value: "3000"
-
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
 
           readinessProbe:
             httpGet:
@@ -56,8 +42,6 @@ spec:
               port: 3000
             initialDelaySeconds: 10
             periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
 
           livenessProbe:
             httpGet:
@@ -65,13 +49,3 @@ spec:
               port: 3000
             initialDelaySeconds: 20
             periodSeconds: 20
-            timeoutSeconds: 5
-            failureThreshold: 3
-
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 1000
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
