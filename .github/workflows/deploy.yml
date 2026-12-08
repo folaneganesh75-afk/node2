@@ -1,24 +1,109 @@
-name: EKS Workflow Trigger Test
+name: Node.js Application - EKS Deployment
 
 on:
-  workflow_dispatch:
-
   push:
     branches:
       - main
 
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-2
+  EKS_CLUSTER_NAME: nodejs-cluster
+  K8S_NAMESPACE: nodejs-production
+
 jobs:
-  test:
-    name: Test GitHub Actions
+
+  deploy-to-eks:
+
+    name: Deploy Node.js to Amazon EKS
     runs-on: ubuntu-latest
 
     steps:
+
+      # 1. Checkout Code
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Test Workflow
+      # 2. Configure AWS Credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 3. Verify AWS Identity
+      - name: Verify AWS Identity
         run: |
-          echo "GitHub Actions Started Successfully"
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Branch: $GITHUB_REF_NAME"
-          echo "WORKFLOW TEST PASSED"
+          aws sts get-caller-identity
+
+      # 4. Install kubectl
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.37.3
+
+      # 5. Check kubectl Version
+      - name: Check kubectl Version
+        run: |
+          kubectl version --client
+
+      # 6. Connect to EKS
+      - name: Connect to Amazon EKS
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME"
+
+          echo "Successfully connected to EKS"
+
+      # 7. Check EKS Cluster
+      - name: Check EKS Cluster
+        run: |
+          kubectl cluster-info
+
+      # 8. Create Namespace
+      - name: Apply Namespace
+        run: |
+          kubectl apply -f k8s/namespace.yml
+
+      # 9. Deploy Application
+      - name: Deploy Node.js Application
+        run: |
+          kubectl apply -f k8s/deployment.yml
+
+      # 10. Create Service
+      - name: Apply Service
+        run: |
+          kubectl apply -f k8s/service.yml
+
+      # 11. Check Deployment Rollout
+      - name: Check Deployment Rollout
+        run: |
+          kubectl rollout status deployment/nodejs-deployment \
+            -n "$K8S_NAMESPACE" \
+            --timeout=300s
+
+      # 12. Check Pods
+      - name: Check Kubernetes Pods
+        run: |
+          kubectl get pods -n "$K8S_NAMESPACE" -o wide
+
+      # 13. Check Services
+      - name: Check Kubernetes Services
+        run: |
+          kubectl get services -n "$K8S_NAMESPACE"
+
+      # 14. Deployment Successful
+      - name: Deployment Successful
+        run: |
+          echo "===================================="
+          echo "EKS DEPLOYMENT SUCCESSFUL"
+          echo "===================================="
+          echo "Cluster: $EKS_CLUSTER_NAME"
+          echo "Region: $AWS_REGION"
+          echo "Namespace: $K8S_NAMESPACE"
