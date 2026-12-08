@@ -1,82 +1,24 @@
-name: EKS Connection Test
+name: EKS Workflow Trigger Test
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
-
-env:
-  AWS_REGION: ap-southeast-2
-  EKS_CLUSTER_NAME: nodejs-cluster
+  push:
+    branches:
+      - main
 
 jobs:
-
-  eks-connection:
-
-    name: Connect to Amazon EKS
-
+  test:
+    name: Test GitHub Actions
     runs-on: ubuntu-latest
 
     steps:
-
-      # 1. Checkout Repository
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # 2. Configure AWS Credentials using OIDC
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      # 3. Verify AWS Identity
-      - name: Verify AWS Identity
+      - name: Test Workflow
         run: |
-          aws sts get-caller-identity
-
-      # 4. Install kubectl
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.37.3
-
-      # 5. Verify kubectl
-      - name: Check kubectl Version
-        run: |
-          kubectl version --client
-
-      # 6. Connect to EKS Cluster
-      - name: Connect to EKS
-        run: |
-          aws eks update-kubeconfig \
-            --region "$AWS_REGION" \
-            --name "$EKS_CLUSTER_NAME"
-
-          echo "Successfully connected to EKS"
-
-      # 7. Check Cluster Information
-      - name: Check Cluster Information
-        run: |
-          kubectl cluster-info
-
-      # 8. Check Worker Nodes
-      - name: Check Worker Nodes
-        run: |
-          kubectl get nodes -o wide
-
-      # 9. Check Namespaces
-      - name: Check Namespaces
-        run: |
-          kubectl get namespaces
-
-      # 10. Connection Success
-      - name: EKS Connection Successful
-        run: |
-          echo "=================================="
-          echo "EKS CONNECTION SUCCESSFUL"
-          echo "=================================="
-          echo "Cluster: $EKS_CLUSTER_NAME"
-          echo "Region: $AWS_REGION"
+          echo "GitHub Actions Started Successfully"
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF_NAME"
+          echo "WORKFLOW TEST PASSED"
