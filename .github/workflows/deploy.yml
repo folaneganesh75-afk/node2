@@ -1,4 +1,4 @@
-name: Enterprise Node.js Docker CI/CD with Trivy
+name: Enterprise Node.js Docker CI/CD with Trivy and EKS
 
 on:
   push:
@@ -11,53 +11,93 @@ permissions:
   contents: read
 
 concurrency:
-  group: node2-production
+  group: nodejs-eks-production
   cancel-in-progress: false
 
+env:
+  AWS_REGION: ap-south-1
+  EKS_CLUSTER_NAME: nodejs-cluster
+  K8S_NAMESPACE: nodejs-production
+  K8S_DEPLOYMENT: nodejs-deployment
+  K8S_CONTAINER: nodejs-container
+
 jobs:
+
   build-and-deploy:
+
+    name: Test, Build, Scan, Push and Deploy to EKS
 
     runs-on: ubuntu-latest
 
+    timeout-minutes: 40
+
     steps:
 
-      # 1. Checkout Source Code
+      # ==========================================
+      # 1. CHECKOUT SOURCE CODE
+      # ==========================================
+
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
+
+      # ==========================================
+      # 2. SETUP NODE.JS
+      # ==========================================
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      # 3. Install Dependencies
+
+      # ==========================================
+      # 3. INSTALL DEPENDENCIES
+      # ==========================================
+
       - name: Install Dependencies
         run: npm ci --no-audit --no-fund
 
-      # 4. Unit Testing
+
+      # ==========================================
+      # 4. UNIT TESTING
+      # ==========================================
+
       - name: Run Unit Tests
         run: npm run test:ci
 
-      # 5. ESLint
+
+      # ==========================================
+      # 5. ESLINT
+      # ==========================================
+
       - name: Run ESLint
         run: npm run lint
 
-      # 6. Get Application Version
+
+      # ==========================================
+      # 6. APPLICATION VERSION
+      # ==========================================
+
       - name: Get Application Version
         id: version
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "APP_VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
-      # 7. Build Docker Image
+
+      # ==========================================
+      # 7. BUILD DOCKER IMAGE
+      # ==========================================
+
       - name: Build Docker Image
         id: docker_build
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           APP_VERSION: ${{ steps.version.outputs.APP_VERSION }}
           IMAGE_TAG: ${{ github.sha }}
+
         run: |
           IMAGE="$DOCKERHUB_USERNAME/node-2"
 
@@ -69,7 +109,11 @@ jobs:
 
           echo "Docker image built successfully"
 
-      # 8. Trivy Security Scan
+
+      # ==========================================
+      # 8. TRIVY SECURITY SCAN
+      # ==========================================
+
       - name: Trivy Vulnerability Scan
         id: trivy_scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -81,7 +125,11 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
 
-      # 9. Generate Trivy JSON Report
+
+      # ==========================================
+      # 9. GENERATE TRIVY JSON REPORT
+      # ==========================================
+
       - name: Generate Trivy Security Report
         id: trivy_report
         if: always() && steps.docker_build.outcome == 'success'
@@ -95,7 +143,11 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
 
-      # 10. Upload Trivy Report
+
+      # ==========================================
+      # 10. UPLOAD TRIVY REPORT
+      # ==========================================
+
       - name: Upload Trivy Report
         if: always() && steps.trivy_report.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -105,19 +157,28 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      # 11. Docker Hub Login
+
+      # ==========================================
+      # 11. DOCKER HUB LOGIN
+      # ==========================================
+
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 12. Push Docker Images
+
+      # ==========================================
+      # 12. PUSH DOCKER IMAGES
+      # ==========================================
+
       - name: Push Docker Images
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           APP_VERSION: ${{ steps.version.outputs.APP_VERSION }}
           IMAGE_TAG: ${{ github.sha }}
+
         run: |
           IMAGE="$DOCKERHUB_USERNAME/node-2"
 
@@ -125,61 +186,125 @@ jobs:
           docker push "$IMAGE:$APP_VERSION"
           docker push "$IMAGE:$IMAGE_TAG"
 
-      # 13. Deploy to AWS EC2
-      - name: Deploy to AWS EC2
-        uses: appleboy/ssh-action@v1.2.0
+          echo "Docker images pushed successfully"
+
+
+      # ==========================================
+      # 13. CONFIGURE AWS CREDENTIALS
+      # ==========================================
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -eu
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
 
-            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/node-2:${{ github.sha }}"
 
-            echo "Starting EC2 Deployment"
+      # ==========================================
+      # 14. VERIFY AWS IDENTITY
+      # ==========================================
 
-            sudo docker pull "$IMAGE"
+      - name: Verify AWS Identity
+        run: |
+          aws sts get-caller-identity
 
-            sudo docker stop node-2 || true
-            sudo docker rm node-2 || true
+          echo "AWS authentication successful"
 
-            sudo docker run -d \
-              --name node-2 \
-              --restart unless-stopped \
-              -p 80:3000 \
-              "$IMAGE"
 
-            echo "Checking Application Health"
+      # ==========================================
+      # 15. INSTALL KUBECTL
+      # ==========================================
 
-            for i in $(seq 1 18); do
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
 
-              STATUS=$(sudo docker inspect \
-                --format='{{.State.Health.Status}}' node-2)
 
-              echo "Health Status: $STATUS"
+      # ==========================================
+      # 16. CONNECT TO EKS CLUSTER
+      # ==========================================
 
-              if [ "$STATUS" = "healthy" ]; then
-                echo "Application is Healthy"
-                break
-              fi
+      - name: Connect to Amazon EKS
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME"
 
-              if [ "$STATUS" = "unhealthy" ]; then
-                sudo docker logs node-2
-                exit 1
-              fi
+          echo "Connected to EKS cluster"
 
-              if [ "$i" -eq 18 ]; then
-                echo "Health Check Timeout"
-                sudo docker logs node-2
-                exit 1
-              fi
+          kubectl cluster-info
 
-              sleep 5
-            done
+          kubectl get nodes
 
-            sudo docker ps
 
-            sudo docker image prune -f
+      # ==========================================
+      # 17. DEPLOY APPLICATION TO EKS
+      # ==========================================
 
-            echo "Deployment Successful"
+      - name: Deploy Node.js Application to EKS
+        id: deploy
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+
+          set -e
+
+          IMAGE="$DOCKERHUB_USERNAME/node-2:$IMAGE_TAG"
+
+          echo "Starting EKS Deployment"
+
+          # Create Namespace
+          kubectl apply -f k8s/namespace.yml
+
+          # Apply Deployment with Unique Image Tag
+          sed -E \
+            "s|(^[[:space:]]*image:[[:space:]]*).*$|\1${IMAGE}|" \
+            k8s/deployment.yml | kubectl apply -f -
+
+          # Apply Kubernetes Service
+          kubectl apply -f k8s/service.yml
+
+          # Wait for Rolling Update
+          kubectl rollout status \
+            deployment/$K8S_DEPLOYMENT \
+            -n $K8S_NAMESPACE \
+            --timeout=300s
+
+          echo "EKS Deployment Successful"
+
+
+      # ==========================================
+      # 18. VERIFY DEPLOYMENT
+      # ==========================================
+
+      - name: Verify Kubernetes Deployment
+        if: success()
+        run: |
+
+          echo "Checking Deployment"
+
+          kubectl get deployments \
+            -n "$K8S_NAMESPACE"
+
+          echo "Checking Pods"
+
+          kubectl get pods \
+            -n "$K8S_NAMESPACE" \
+            -o wide
+
+          echo "Checking Services"
+
+          kubectl get services \
+            -n "$K8S_NAMESPACE"
+
+          echo "Checking Rollout History"
+
+          kubectl rollout history \
+            deployment/$K8S_DEPLOYMENT \
+            -n "$K8S_NAMESPACE"
+
+          echo "Node.js Application deployed successfully on AWS EKS"
