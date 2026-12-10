@@ -1,3 +1,4 @@
+```yaml
 name: Node.js CI/CD with ArgoCD GitOps
 
 on:
@@ -17,9 +18,7 @@ concurrency:
 jobs:
 
   build-and-deploy:
-
     name: Build, Push and Update GitOps
-
     runs-on: ubuntu-latest
 
     steps:
@@ -49,7 +48,7 @@ jobs:
             ganeshfolane75/node-2:${{ github.sha }}
             ganeshfolane75/node-2:latest
 
-      # 5. Check GitHub Personal Access Token
+      # 5. Check GitHub Token
       - name: Check GitHub Token
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
@@ -70,30 +69,33 @@ jobs:
           path: gitops
           persist-credentials: true
 
-      # 7. Verify Kubernetes YAML Files
+      # 7. Verify GitOps Files
       - name: Verify GitOps Files
         run: |
-          if [ ! -f k8s/deployment.yml ]; then
+          echo "node-argocd Repository Structure:"
+          find node-argocd -type f
+
+          if [ ! -f node-argocd/k8s/deployment.yml ]; then
             echo "ERROR: deployment.yml not found!"
             exit 1
           fi
 
-          if [ ! -f k8s/service.yml ]; then
+          if [ ! -f node-argocd/k8s/service.yml ]; then
             echo "ERROR: service.yml not found!"
             exit 1
           fi
 
-          echo "GitOps files found successfully."
+          echo "NODE-ARGOCD files found successfully."
 
-      # 8. Update Kubernetes Deployment Image
+      # 8. Update Deployment Image
       - name: Update Deployment Image
         run: |
           sed -i "s|image:.*|image: ganeshfolane75/node-2:${{ github.sha }}|" gitops/k8s/deployment.yml
 
-          echo "Updated Docker image:"
-          grep "image:" gitops/k8s/deployment.yml
+          echo "Updated image:"
+          grep "image:" node-argocd/k8s/deployment.yml
 
-      # 9. Commit and Push Changes to GitOps Repository
+      # 9. Commit and Push GitOps Changes
       - name: Commit and Push GitOps Changes
         run: |
           cd gitops
@@ -113,10 +115,12 @@ jobs:
       # 10. Deployment Status
       - name: Deployment Status
         run: |
-          echo "================================"
+          echo "===================================="
           echo "Docker Build: SUCCESS"
           echo "Docker Push: SUCCESS"
           echo "GitOps Repository: UPDATED"
-          echo "ArgoCD: Auto Sync Enabled"
-          echo "================================"
+          echo "ArgoCD: Auto Sync"
+          echo "===================================="
+
           echo "Image: ganeshfolane75/node-2:${{ github.sha }}"
+```
