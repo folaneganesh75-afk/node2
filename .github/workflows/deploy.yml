@@ -65,7 +65,7 @@ jobs:
       - name: Checkout GitOps Repository
         uses: actions/checkout@v4
         with:
-          repository: YOUR_USERNAME/YOUR_GITOPS_REPO
+          repository: folaneganesh75-afk/node2-gitops
           token: ${{ secrets.GH_PAT }}
           path: gitops
           persist-credentials: true
