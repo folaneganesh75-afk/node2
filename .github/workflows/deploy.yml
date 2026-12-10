@@ -18,40 +18,28 @@ jobs:
 
   build-and-deploy:
 
-    name: Build, Push and Update GitOps Repository
+    name: Build, Push and Update GitOps
 
     runs-on: ubuntu-latest
 
     steps:
 
-      # =====================================
-      # 1. CHECKOUT APPLICATION REPOSITORY
-      # =====================================
-
+      # 1. Checkout Application Repository
       - name: Checkout Application Code
         uses: actions/checkout@v4
 
-      # =====================================
-      # 2. SETUP DOCKER BUILDX
-      # =====================================
-
+      # 2. Setup Docker Buildx
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # =====================================
-      # 3. DOCKER HUB LOGIN
-      # =====================================
-
-      - name: Login to Docker Hub
+      # 3. Login to Docker Hub
+      - name: Docker Hub Login
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # =====================================
-      # 4. BUILD AND PUSH DOCKER IMAGE
-      # =====================================
-
+      # 4. Build and Push Docker Image
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v6
         with:
@@ -61,10 +49,7 @@ jobs:
             ganeshfolane75/node-2:${{ github.sha }}
             ganeshfolane75/node-2:latest
 
-      # =====================================
-      # 5. CHECKOUT GITOPS REPOSITORY
-      # =====================================
-
+      # 5. Checkout GitOps Repository
       - name: Checkout GitOps Repository
         uses: actions/checkout@v4
         with:
@@ -73,20 +58,24 @@ jobs:
           path: gitops
           persist-credentials: true
 
-      # =====================================
-      # 6. UPDATE KUBERNETES DEPLOYMENT
-      # =====================================
+      # 6. Verify GitOps Files
+      - name: Verify Kubernetes Files
+        run: |
+          echo "Checking GitOps repository..."
+          ls -la gitops/
+          ls -la gitops/k8s/
 
+          test -f gitops/k8s/deployment.yml
+          test -f gitops/k8s/service.yml
+
+      # 7. Update Kubernetes Deployment Image
       - name: Update Kubernetes Deployment Image
         run: |
           sed -i "s|image:.*|image: ganeshfolane75/node-2:${{ github.sha }}|" gitops/k8s/deployment.yml
 
-          echo "Kubernetes deployment image updated!"
+          echo "Deployment image updated successfully!"
 
-      # =====================================
-      # 7. COMMIT AND PUSH GITOPS CHANGES
-      # =====================================
-
+      # 8. Commit and Push GitOps Changes
       - name: Commit and Push GitOps Changes
         run: |
           cd gitops
@@ -99,19 +88,4 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes detected."
           else
-            git commit -m "Update Node.js image to ${{ github.sha }}"
-            git push origin HEAD
-          fi
-
-      # =====================================
-      # 8. DEPLOYMENT STATUS
-      # =====================================
-
-      - name: Deployment Information
-        run: |
-          echo "Docker image built successfully!"
-          echo "Docker image pushed successfully!"
-          echo "GitOps repository updated successfully!"
-          echo "ArgoCD will synchronize Kubernetes manifests."
-          echo "Image: ganeshfolane75/node-2:${{ github.sha }}"
-          echo "Deployment process completed."
+            git commit -m "Update Node.js
