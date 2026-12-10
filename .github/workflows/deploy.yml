@@ -73,12 +73,12 @@ jobs:
       # 7. Verify Kubernetes YAML Files
       - name: Verify GitOps Files
         run: |
-          if [ ! -f gitops/k8s/deployment.yml ]; then
+          if [ ! -f k8s/deployment.yml ]; then
             echo "ERROR: deployment.yml not found!"
             exit 1
           fi
 
-          if [ ! -f gitops/k8s/service.yml ]; then
+          if [ ! -f k8s/service.yml ]; then
             echo "ERROR: service.yml not found!"
             exit 1
           fi
