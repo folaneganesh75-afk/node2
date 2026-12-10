@@ -1,4 +1,3 @@
-```yaml
 name: Node.js CI/CD with ArgoCD GitOps
 
 on:
@@ -123,4 +122,3 @@ jobs:
           echo "===================================="
 
           echo "Image: ganeshfolane75/node-2:${{ github.sha }}"
-```
