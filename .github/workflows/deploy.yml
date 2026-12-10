@@ -1,3 +1,4 @@
+```yaml
 name: Node.js CI/CD with ArgoCD GitOps
 
 on:
@@ -49,7 +50,7 @@ jobs:
             ganeshfolane75/node-2:${{ github.sha }}
             ganeshfolane75/node-2:latest
 
-      # 5. Validate GitHub Token
+      # 5. Check GitHub Personal Access Token
       - name: Check GitHub Token
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
@@ -70,12 +71,54 @@ jobs:
           path: gitops
           persist-credentials: true
 
-      # 7. Verify GitOps Files
+      # 7. Verify Kubernetes YAML Files
       - name: Verify GitOps Files
         run: |
-          test -f gitops/k8s/deployment.yml
-          test -f gitops/k8s/service.yml
+          if [ ! -f gitops/k8s/deployment.yml ]; then
+            echo "ERROR: deployment.yml not found!"
+            exit 1
+          fi
+
+          if [ ! -f gitops/k8s/service.yml ]; then
+            echo "ERROR: service.yml not found!"
+            exit 1
+          fi
 
           echo "GitOps files found successfully."
 
-      # 8. Update Kubernetes Deployment
+      # 8. Update Kubernetes Deployment Image
+      - name: Update Deployment Image
+        run: |
+          sed -i "s|image:.*|image: ganeshfolane75/node-2:${{ github.sha }}|" gitops/k8s/deployment.yml
+
+          echo "Updated Docker image:"
+          grep "image:" gitops/k8s/deployment.yml
+
+      # 9. Commit and Push Changes to GitOps Repository
+      - name: Commit and Push GitOps Changes
+        run: |
+          cd gitops
+
+          git config user.name "GitHub Actions"
+          git config user.email "github-actions@github.com"
+
+          git add k8s/deployment.yml
+
+          if git diff --cached --quiet; then
+            echo "No changes detected."
+          else
+            git commit -m "Update Node.js image to ${{ github.sha }}"
+            git push origin HEAD
+          fi
+
+      # 10. Deployment Status
+      - name: Deployment Status
+        run: |
+          echo "================================"
+          echo "Docker Build: SUCCESS"
+          echo "Docker Push: SUCCESS"
+          echo "GitOps Repository: UPDATED"
+          echo "ArgoCD: Auto Sync Enabled"
+          echo "================================"
+          echo "Image: ganeshfolane75/node-2:${{ github.sha }}"
+```
