@@ -1,5 +1,5 @@
 
-name: Node.js CI/CD with ArgoCD Helm GitOps
+name: Node2 CI/CD with ArgoCD Helm GitOps
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nodejs-production
+  group: node2-production
   cancel-in-progress: false
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 4. Build and Push Node2 Image
+      # 4. Build and Push Node2 Docker Image
 
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v6
@@ -83,7 +83,18 @@ jobs:
         with:
           version: v3.17.3
 
-      # 8. Update Helm Image
+      # 8. Verify Helm Files
+
+      - name: Verify Helm Chart Files
+        run: |
+          test -f helm-repo/Chart.yaml
+          test -f helm-repo/values.yaml
+          test -f helm-repo/templates/deployment.yml
+          test -f helm-repo/templates/service.yml
+
+          echo "Helm files verified."
+
+      # 9. Update Docker Image in Helm
 
       - name: Update Helm Values
         env:
@@ -95,23 +106,54 @@ jobs:
 
           sed -i "s|^  tag:.*|  tag: \"$IMAGE_TAG\"|" values.yaml
 
-          echo "Updated Image:"
+          echo "Updated Docker Image:"
           grep -A 3 '^image:' values.yaml
 
-      # 9. Helm Lint
+      # 10. Helm Lint
 
       - name: Validate Helm Chart
         run: |
           helm lint helm-repo
 
-      # 10. Helm Template
+      # 11. Helm Template
 
       - name: Helm Template
         run: |
-          helm template node1 helm-repo --namespace default
+          helm template node2 helm-repo --namespace default
 
-      # 11. Commit and Push Helm Changes
+      # 12. Commit and Push Helm Changes
 
       - name: Commit and Push Helm Changes
         env:
-          IMAGE_TAG: ${{
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd helm-repo
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add values.yaml
+
+          if git diff --cached --quiet; then
+            echo "No Helm changes detected"
+            exit 0
+          fi
+
+          git commit -m "Update Node2 image to $IMAGE_TAG"
+
+          git push origin main
+
+      # 13. Deployment Information
+
+      - name: Deployment Information
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          echo "=================================="
+          echo "Node2 CI/CD Completed"
+          echo "=================================="
+
+          echo "Docker Image: ganeshfolane75/node2:$IMAGE_TAG"
+          echo "Helm Repository: node1-argo-helm"
+          echo "Kubernetes Namespace: default"
+          echo "Argo CD will synchronize changes."
