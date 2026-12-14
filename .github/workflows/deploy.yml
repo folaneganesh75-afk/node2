@@ -1,4 +1,4 @@
-name: Node.js CI/CD with ArgoCD GitOps
+name: Node.js CI/CD with ArgoCD Helm GitOps
 
 on:
   push:
@@ -16,21 +16,29 @@ concurrency:
 
 jobs:
 
+  # ======================================
+  # JOB 1: BUILD AND PUSH DOCKER IMAGE
+  # ======================================
+
   build-and-deploy:
-    name: Build, Push and Update GitOps
+
+    name: Build, Push and Update Helm
     runs-on: ubuntu-latest
 
     steps:
 
       # 1. Checkout Application Repository
+
       - name: Checkout Application Code
         uses: actions/checkout@v4
 
       # 2. Setup Docker Buildx
+
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       # 3. Docker Hub Login
+
       - name: Docker Hub Login
         uses: docker/login-action@v3
         with:
@@ -38,23 +46,112 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # 4. Build and Push Docker Image
+
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: |
-            ganeshfolane75/node-2:${{ github.sha }}
-            ganeshfolane75/node-2:latest
+            ganeshfolane75/node2:${{ github.sha }}
+            ganeshfolane75/node2:latest
 
       # 5. Check GitHub Token
+
       - name: Check GitHub Token
         env:
-          GH_PAT: ${{ secrets.GH_PAT }}
+          GH_PAT1: ${{ secrets.GH_PAT1 }}
         run: |
-          if [ -z "$GH_PAT" ]; then
-            echo "ERROR: GH_PAT secret is missing!"
+          if [ -z "$GH_PAT1" ]; then
+            echo "ERROR: GH_PAT1 secret is missing!"
             exit 1
           fi
 
-         
+          echo "GitHub token is configured."
+
+      # ======================================
+      # JOB 2: UPDATE HELM REPOSITORY
+      # ======================================
+
+      # 6. Checkout Helm Repository
+
+      - name: Checkout Helm Repository
+        uses: actions/checkout@v4
+        with:
+          repository: folaneganesh75-afk/node1-argo-helm
+          ref: main
+          token: ${{ secrets.GH_PAT1 }}
+          path: helm-repo
+
+      # 7. Setup Helm
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      # 8. Update Helm Image
+
+      - name: Update Helm Values
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd helm-repo
+
+          sed -i 's|^  repository:.*|  repository: ganeshfolane75/node2|' values.yaml
+
+          sed -i "s|^  tag:.*|  tag: \"$IMAGE_TAG\"|" values.yaml
+
+          echo "Updated Docker Image:"
+          grep -A 3 '^image:' values.yaml
+
+      # 9. Validate Helm Chart
+
+      - name: Validate Helm Chart
+        run: |
+          helm lint helm-repo
+
+      # 10. Generate Kubernetes Manifests
+
+      - name: Helm Template
+        run: |
+          helm template node1 helm-repo \
+            --namespace default
+
+      # 11. Commit and Push Helm Changes
+
+      - name: Commit and Push Helm Changes
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd helm-repo
+
+          git config user.name "github-actions[bot]"
+
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add values.yaml
+
+          if git diff --cached --quiet; then
+            echo "No Helm changes detected"
+            exit 0
+          fi
+
+          git commit -m "Update Node2 Helm image to $IMAGE_TAG"
+
+          git push origin main
+
+      # 12. Deployment Information
+
+      - name: Deployment Information
+        run: |
+          echo "=================================="
+          echo "Node.js CI/CD Completed"
+          echo "=================================="
+
+          echo "Docker Image: ganeshfolane75/node2:${{ github.sha }}"
+
+          echo "Helm Repository: node1-argo-helm"
+
+          echo "Argo CD will synchronize changes."
+```
